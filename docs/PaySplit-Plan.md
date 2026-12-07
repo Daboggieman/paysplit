@@ -8,7 +8,7 @@ PaySplit is a fintech backend (API plus engine) that automatically routes a user
 
 ---
 
-## 1. Stack (chosen together, based on what you know or can learn quickly)
+## 1. Stack
 
 | Layer | Choice | Your familiarity |
 |---|---|---|
