@@ -123,6 +123,8 @@ paysplit/
 6. **Migrations are append-only.** Fix a mistake with a new numbered file.
 7. **Nothing secret in the repo.** Only `.env.example` is committed.
 8. **Cron script reuses app code** (`runs/service.py`); it must not have its own copy of the logic.
+9. **Every by-id query filters by the owner too** (`WHERE id = %s AND user_id = %s`); another user's resource answers 404, not 403.
+10. **Never log passwords, JWTs, secrets or full account numbers**; account numbers are masked to their last four digits in API responses.
 
 ---
 
@@ -162,6 +164,7 @@ DATABASE_URL=postgresql://user:password@localhost:5432/paysplit
 JWT_SECRET=change-me
 FLASK_ENV=development
 PAYMENTS_FAIL_RATE=0
+SIMULATION_ENABLED=true
 ```
 
-`PAYMENTS_FAIL_RATE` lets you make the simulated provider fail (0 to 1) so the refund path can be tested.
+`PAYMENTS_FAIL_RATE` lets you make the simulated provider fail (0 to 1) so the refund path can be tested. `SIMULATION_ENABLED` gates the `/simulate/*` endpoints — true in development, must be false (or unset) in production, since they create money out of nothing.

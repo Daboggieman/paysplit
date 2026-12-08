@@ -30,6 +30,8 @@ A **pure function**: no database, no network. Easy to test.
 
 **Invariant (test this):** `sum(funded amounts) + leftover == salary`.
 
+Every rule is **strict** in v1: fully funded or skipped (amount 0). Flexible rules — accept whatever remains, even a partial amount — are parked for a later version (see Design Decisions C8).
+
 **Worked example** (amounts in naira for readability; stored as kobo):
 
 | Priority | Rule | Amount |
@@ -89,7 +91,7 @@ Amounts are `BIGINT` kobo. Percent values are basis points.
 Notes:
 - Deleting a rule sets `active = false`. History must keep pointing at it.
 - No `pay_schedule` table in v1: pay day lives on `users`.
-- Use real database transactions around each run so a crash can't leave half a split.
+- Every ledger movement is committed in its own database transaction, and the payment call is never inside one — so a crash can never leave money half-moved (see 5).
 
 ---
 
@@ -115,6 +117,8 @@ Base path `/api/v1`. Every route except signup, login and health needs a JWT. Do
 | Simulation | `POST /simulate/run-split` | Manually trigger a split |
 | Ops | `GET /health` | Liveness check |
 
+The two `/simulate` endpoints are **development-only**: each checks a `SIMULATION_ENABLED` environment variable and responds with an error when it is not enabled. They must stay off in any deployment that isn't a test environment — they create money out of nothing.
+
 ---
 
 ## 5. Run-split flow
@@ -122,11 +126,13 @@ Base path `/api/v1`. Every route except signup, login and health needs a JWT. Do
 1. Insert a `split_runs` row for (user, cycle). If the unique key already exists, stop: this cycle was already split.
 2. Load active rules and the deposit amount.
 3. Call the split engine.
-4. In one database transaction, for each funded allocation:
-   - **Pot:** one ledger transaction, wallet -> pot.
-   - **External:** reserve (wallet -> in_transit), call the simulated payment module, then settle (in_transit -> destination) on success or refund (in_transit -> wallet) on failure.
+4. For each funded allocation, committing **each ledger movement as its own database transaction** — the payment call happens **outside any transaction**:
+   - **Pot:** one transaction: wallet -> pot.
+   - **External:** reserve in its own transaction (wallet -> in_transit), then call the simulated payment module with no transaction open, then settle (in_transit -> destination) on success or refund (in_transit -> wallet) on failure, again in its own transaction.
 5. Record each allocation's outcome and set the run status (`completed`, `completed_with_failures`).
 6. Leftover needs no ledger rows: it simply stays in the wallet.
+
+If a run crashes part-way, the run row stays `running` and the money is safely parked in `in_transit` — never half-moved. In v1 that state is investigated by hand; an automatic recovery job is parked for later.
 
 **Cron script** (`run_due_splits.py`): runs on a schedule (Render cron job), finds users whose pay day has arrived and whose cycle hasn't been split yet, and runs the flow above for each. Exact selection query to be settled at build step 8.
 
@@ -139,14 +145,52 @@ One small module with one function, for example `send_transfer(destination, amou
 - Returns success by default.
 - Can be configured to fail (or fail randomly) so the refund path can be tested.
 - It's the only place a real provider would plug in later.
+- When a real provider replaces this, one rule becomes critical: **a timeout is an unknown outcome, never a failure.** Verify by the same stable reference before any retry — never blindly resend, or a slow-but-successful transfer gets paid twice.
 
 ---
 
 ## 7. Security basics for v1
 
 - Passwords hashed, never stored in plain text.
-- JWT required on all private routes; users can only see and change their own data.
+- JWT required on all private routes. **Authentication answers "who are you"; every query must still re-check ownership.** A route that fetches something by id filters by the owner too (`WHERE id = %s AND user_id = %s`) — never fetch-by-id-then-trust. For another user's resource, answer 404 rather than 403, so the API doesn't even confirm the id exists.
 - All input validated by APIFlask schemas (positive integer amounts, basis points within range, and so on).
 - Secrets (JWT key, database URL) come from environment variables, never from the repo.
 - Idempotency key on run and ledger transactions.
+- `/simulate/*` endpoints are development-only, gated by `SIMULATION_ENABLED` (see 4).
+- Never log passwords, password hashes, JWTs, secret keys or full bank account numbers. Account numbers are masked to their last four digits in API responses.
+- Errors use one consistent JSON shape — it's what the web and mobile clients code against:
+
+  ```json
+  {
+    "error": {
+      "code": "INSUFFICIENT_AVAILABLE_AMOUNT",
+      "message": "The rule could not be fully funded.",
+      "details": { "requested_amount_kobo": 10000000, "available_amount_kobo": 7000000 }
+    }
+  }
+  ```
+
+  Never return stack traces, SQL errors or secret values to clients.
 - OTP and KYC are parked for later.
+
+---
+
+## 8. Acceptance test checklist
+
+The engine tests in 1 come first. These are the rest — effectively the outline for `tests/ledger/` and `tests/api/`:
+
+**Ledger**
+- Every transaction's entries sum to zero (checked in code, and provable with the broken-transaction query in the Database doc, 7).
+- Posted entries are never edited or deleted — corrections are new transactions.
+- A multi-step database operation rolls back cleanly on failure.
+
+**API and security**
+- Invalid JWT rejected on every private route.
+- User A cannot read or change user B's destinations, rules, wallet or history.
+- The password hash never appears in any response.
+- The same (user, cycle_key) can never produce a second run.
+- A duplicate idempotency key on a ledger transaction is rejected.
+
+**Payments**
+- Success path settles; failure path refunds to the wallet and marks the allocation failed.
+- `PAYMENTS_FAIL_RATE` genuinely produces failures, so the refund path is exercised rather than merely written.
