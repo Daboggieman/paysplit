@@ -2,7 +2,7 @@ import os
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "postgresql://postgres:postgres@localhost:5432  /paysplit"
+    "postgresql://postgres:postgres@localhost:5432/paysplit"
 )
 
 JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
