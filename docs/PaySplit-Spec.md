@@ -28,6 +28,8 @@ A **pure function**: no database, no network. Easy to test.
    - Otherwise: mark skipped (amount 0), log the reason.
 4. `leftover = remaining`.
 
+A zero amount (only possible when the salary is 0 and the rule is a percent) is **skipped**, never "funded" — nothing moved, and the ledger forbids zero-amount entries (`ledger_entries.amount <> 0`).
+
 **Invariant (test this):** `sum(funded amounts) + leftover == salary`.
 
 Every rule is **strict** in v1: fully funded or skipped (amount 0). Flexible rules — accept whatever remains, even a partial amount — are parked for a later version (see Design Decisions C8).

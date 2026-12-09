@@ -26,6 +26,7 @@ services:
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       SIMULATION_ENABLED: ${SIMULATION_ENABLED:-false}
       PAYMENTS_FAIL_RATE: ${PAYMENTS_FAIL_RATE:-0}
+      FLASK_APP: ${FLASK_APP:-app}
     depends_on:
       db:
         condition: service_healthy
