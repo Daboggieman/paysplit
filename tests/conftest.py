@@ -5,6 +5,8 @@ import os
 # Tests must never be able to create money: force the simulation gate off
 # unless a test explicitly turns it on.
 os.environ["SIMULATION_ENABLED"] = "false"
+# A deterministic test-only JWT secret, set BEFORE app.config is imported.
+os.environ["JWT_SECRET_KEY"] = "test-secret-key"
 
 import pytest
 
