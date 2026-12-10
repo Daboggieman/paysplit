@@ -26,7 +26,7 @@ Guiding principles behind most of these:
 ### A3. Raw SQL with psycopg and plain `.sql` migrations
 - **Alternatives:** SQLAlchemy + Alembic.
 - **Why:** you already know SQL, so this has almost nothing new to learn and you see exactly what hits the money tables. SQLAlchemy would be a week of learning on its own.
-- **Status:** default suggestion, not yet explicitly confirmed by you.
+- **Status:** confirmed 2026-12-08: raw SQL with **psycopg 3** (PyPI package name `psycopg`, not `psycopg2`).
 - **Cost:** more manual work as the app grows; you write your own migration runner (a small script).
 - **Revisit when:** the schema grows a lot or you want an ORM on your CV.
 
@@ -103,6 +103,11 @@ Guiding principles behind most of these:
 ### C7. Engine is a pure function, built and tested first
 - **Why:** it's where a bug costs the most and is the easiest part to test in isolation (no database, no network). Everything else is built around a part you already trust.
 
+### C8. Strict-only funding in v1; flexible parked
+- **Decision:** every rule is strict — fully funded or skipped.
+- **Alternative (parked):** flexible rules, which accept a partial amount: `min(requested, remaining)`. Useful for savings top-ups, whereas all-or-nothing suits obligations like family support.
+- **Why parked:** strict is simpler and can never surprise a user with a partial transfer; flexible slots into the engine's single funding decision later without touching the ledger or schema.
+
 ---
 
 ## D. Money record (ledger)
@@ -138,14 +143,18 @@ Guiding principles behind most of these:
 - **How:** unique key on (user, cycle) in `split_runs`, plus a unique idempotency key on ledger transactions.
 - **Why:** crons can run twice, and clients can retry requests. Neither should ever split the same salary twice.
 
-### E4. Each run inside database transactions
-- **Why:** a crash can't leave a half-written split.
+### E4. Each ledger movement is its own database transaction
+- **Why:** a crash can't leave money half-moved — at every moment it sits in exactly one account (in `in_transit` while a transfer is in flight). The payment call itself never happens inside a transaction: holding one open across a slow external call locks the ledger for everyone.
+- **Cost:** a crash mid-run leaves the run row `running` and its money in `in_transit`; v1 handles that state by hand, an automatic recovery job is parked.
 
 ### E5. Soft delete for rules (and destinations if added later)
 - **Why:** ledger history must keep pointing at things that existed, so we mark them inactive instead of deleting.
 
 ### E6. Secrets only in environment variables
 - **Why:** nothing sensitive in the repo or in Docker images.
+
+### E7. A timeout is not a failure
+- **Why recorded now:** the simulated provider always answers instantly, so this rule is invisible in v1 and easy to forget. When a real provider arrives, a lost network response says nothing about whether the money moved. An unknown outcome must be verified by the same stable reference before any retry — blind retries are how a recipient gets paid twice.
 
 ---
 
@@ -166,6 +175,17 @@ Kept on purpose, even though it costs time: the double-entry ledger, idempotent 
 
 ## G. Open items
 
-- Confirm raw SQL with psycopg (A3).
 - Exact cron selection query ("which users are due and unsplit?"), to settle at build step 8.
 - Confirm current Render settings (Postgres, cron job) at build step 10.
+
+---
+
+## H. Practices adopted from the earlier draft docs (2026-12-08)
+
+Carried over from `docs/old_but_useful/` when the v1 plan was reviewed. Each is a practice, not new scope:
+
+1. **Simulate endpoints are development-only**, gated by a `SIMULATION_ENABLED` environment variable. Their rule: never trust a client that merely claims a salary arrived — in this design the endpoint creates money out of nothing.
+2. **The payment call never happens inside a database transaction** (E4).
+3. **Ownership is re-checked on every query** (`WHERE id = %s AND user_id = %s`; 404 for someone else's resource) — a valid JWT proves who you are, not what you may touch.
+4. **One consistent JSON error shape** with a machine-readable code (defined in Spec 7).
+5. **Logging hygiene:** never log passwords, hashes, JWTs, secrets or full account numbers; mask account numbers to their last four digits in responses.

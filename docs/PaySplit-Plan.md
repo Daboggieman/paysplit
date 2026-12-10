@@ -22,7 +22,7 @@ PaySplit is a fintech backend (API plus engine) that automatically routes a user
 | Tests | **pytest** | Used a bit |
 | Packaging and deploy | **Docker** on **Render** (managed Postgres plus a scheduled job) | Know both |
 
-Parked for later (not in v1): OTP verification, KYC, real payment providers (for example Paystack, Flutterwave), multiple rule sets per user.
+Parked for later (not in v1): OTP verification, KYC, real payment providers (for example Paystack, Flutterwave), multiple rule sets per user, flexible (partial) funding for rules.
 
 ---
 
@@ -50,7 +50,7 @@ Parked for later (not in v1): OTP verification, KYC, real payment providers (for
 3. Settle: on success, move from in transit to the destination. On failure, **refund to the wallet immediately** and mark the rule as failed (no retries in v1).
 
 **Salary arrival (simulated)**
-- A deposit endpoint fake-credits a user's wallet, and it can also be triggered manually.
+- A deposit endpoint fake-credits a user's wallet, and it can also be triggered manually. Both are development-only, gated by an environment variable (see Spec 4).
 
 **Idempotency**
 - `split_runs` has a unique key on (user, cycle). The same salary can never be split twice.
