@@ -156,6 +156,9 @@ Guiding principles behind most of these:
 ### E7. A timeout is not a failure
 - **Why recorded now:** the simulated provider always answers instantly, so this rule is invisible in v1 and easy to forget. When a real provider arrives, a lost network response says nothing about whether the money moved. An unknown outcome must be verified by the same stable reference before any retry — blind retries are how a recipient gets paid twice.
 
+### E8. The cron splits the cycle's deposited salary, never the wallet balance
+- **Why:** the wallet still holds prior-cycle leftovers. Splitting the whole wallet would re-offer old money to the rules and make percent rules compound month after month. The split base is the cycle's deposit amount, read back from the ledger (the `deposit:<user>:<cycle>` transaction), falling back to the wallet only when a cycle has no deposit. Found by review 2026-12-09; enforced in `cycle_deposit_amount` and pinned by tests.
+
 ---
 
 ## F. Scope cuts for the 5-day window
@@ -175,7 +178,7 @@ Kept on purpose, even though it costs time: the double-entry ledger, idempotent 
 
 ## G. Open items
 
-- Exact cron selection query ("which users are due and unsplit?"), to settle at build step 8.
+- ~~Exact cron selection query~~ — settled at build step 8 (2026-12-09): due = today's day-of-month >= pay_day (pay_day is capped at 28, so no short-month wrap-around exists) AND no `split_runs` row for the current cycle. The real double-run guard is the unique key, not the query.
 - Confirm current Render settings (Postgres, cron job) at build step 10.
 
 ---

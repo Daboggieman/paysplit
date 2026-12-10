@@ -22,7 +22,7 @@ services:
     volumes:
       - .:/app
     environment:
-      DATABASE_URL: postgresql://postgres:postgres@db:5432/paysplit
+      DATABASE_URL: ${DATABASE_URL}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       SIMULATION_ENABLED: ${SIMULATION_ENABLED:-false}
       PAYMENTS_FAIL_RATE: ${PAYMENTS_FAIL_RATE:-0}

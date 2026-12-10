@@ -63,20 +63,26 @@ def register_error_handlers(app, jwt: JWTManager):
     def handle_paysplit_error(exc):
         return from_paysplit_error(exc)
 
-    @app.errorhandler(HTTPException)
-    def handle_http_exception(exc: HTTPException):
-        # webargs validation aborts with 422 and the field errors in exc.data;
-        # plain HTTP errors (404, 405, ...) carry only a description.
-        data = getattr(exc, "data", None) or {}
-        if exc.code == 422:
-            return error_response(
-                422, "VALIDATION_ERROR", "Request validation failed.", data.get("messages")
-            )
-        if exc.code == 500:
+    # APIFlask funnels EVERY werkzeug/HTTP error into its own HTTPError type
+    # and renders it via self.error_callback (verified in its source). That
+    # callback is the one hook nothing outranks — override it so all HTTP
+    # errors (404, 405, 422 validation from webargs, ...) take our shape.
+    from apiflask.exceptions import HTTPError
+
+    def _error_callback(exc: HTTPError):
+        status = exc.status_code
+        if status == 422:
+            # webargs puts field errors under {"json": {...}} (or plain dict)
+            detail = exc.detail
+            details = detail.get("json") if isinstance(detail, dict) else detail
+            return error_response(422, "VALIDATION_ERROR", "Request validation failed.", details)
+        if status == 500:
             # Never leak internals (Design Decisions H4).
             return error_response(500, "INTERNAL_ERROR", "Something went wrong.")
-        code = (exc.name or "error").upper().replace(" ", "_")
-        return error_response(exc.code or 500, code, exc.description or code)
+        code = (exc.message or "error").upper().replace(" ", "_")
+        return error_response(status, code, exc.message or "Request failed.")
+
+    app.error_callback = _error_callback
 
     @app.errorhandler(Exception)
     def handle_unexpected(_exc):
@@ -105,7 +111,3 @@ def register_error_handlers(app, jwt: JWTManager):
     @jwt.needs_fresh_token_loader
     def needs_fresh_token(_header, _payload):
         return _jwt_401("FRESH_TOKEN_REQUIRED", "A fresh token is required.")
-
-    @jwt.user_lookup_error
-    def user_lookup_error(_header, _payload):
-        return _jwt_401("UNAUTHORIZED", "User no longer exists.")
