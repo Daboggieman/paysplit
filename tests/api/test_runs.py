@@ -233,19 +233,52 @@ def test_cron_finds_only_unsplit_due_users(client, open_gate):
     assert id_always_due not in find_due_users(cycle)
 
 
+# --- the cron's split base -------------------------------------------------------
+
+
+def test_cron_splits_the_cycles_salary_not_the_whole_wallet(client, open_gate):
+    """Review finding (2026-12-09): splitting the wallet would re-offer prior
+    leftovers to the rules and compound percent rules monthly. The base must
+    be the cycle's DEPOSIT, recoverable from the ledger even after the split."""
+    from app.runs.service import current_cycle_key, cycle_deposit_amount, run_split
+
+    headers = make_user(client)
+    client.post("/api/v1/simulate/deposit", headers=headers, json={"amount": 60_000_000})
+    user_id = client.get("/api/v1/auth/me", headers=headers).get_json()["id"]
+
+    run_split(user_id, current_cycle_key(), cycle_deposit_amount(user_id, current_cycle_key()))
+    # No rules exist, so everything is leftover: the wallet keeps the whole salary.
+    assert client.get("/api/v1/wallet", headers=headers).get_json()["wallet_balance"] == 60_000_000
+
+    # ...but the cycle's salary is still exactly the deposit — read from the
+    # ledger, not the wallet.
+    assert cycle_deposit_amount(user_id, current_cycle_key()) == 60_000_000
+
+    # A cycle with no deposit falls back to the current wallet balance.
+    assert cycle_deposit_amount(user_id, "2099-01") == 60_000_000
+
+
+def test_empty_wallet_run_split_is_a_clean_422(client, open_gate):
+    headers = make_user(client)
+
+    response = client.post("/api/v1/simulate/run-split", headers=headers, json={})
+
+    assert response.status_code == 422
+    assert response.get_json()["error"]["code"] == "NOTHING_TO_SPLIT"
+
+
 def test_cron_split_leaves_the_same_state_as_the_manual_one(client, open_gate):
     """The cron path and the /simulate path call the SAME run_split: same
     starting state, same resulting balances (Repo-Structure rule 8)."""
-    from app.runs.service import current_cycle_key, run_split
-    from scripts.run_due_splits import _wallet_balance
+    from app.runs.service import current_cycle_key, cycle_deposit_amount, run_split
 
     headers = make_user(client)
     setup_worked_example(client, headers)
     client.post("/api/v1/simulate/deposit", headers=headers, json={"amount": 60_000_000})
 
     user_id = client.get("/api/v1/auth/me", headers=headers).get_json()["id"]
-    result = run_split(user_id, current_cycle_key(), _wallet_balance(user_id))
+    result = run_split(user_id, current_cycle_key(), cycle_deposit_amount(user_id, current_cycle_key()))
 
     assert result["status"] == "completed"
     assert result["leftover"] == 19_000_000
-    assert _wallet_balance(user_id) == 19_000_000
+    assert client.get("/api/v1/wallet", headers=headers).get_json()["wallet_balance"] == 19_000_000

@@ -86,6 +86,13 @@ def trigger_split(json_data):
     deposit_amount = json_data.get("deposit_amount")
     if deposit_amount is None:
         deposit_amount = wallet_balance
+    if deposit_amount <= 0:
+        # Empty wallet: a clean 422, not a database CHECK violation (500).
+        raise PaySplitError(
+            422,
+            "NOTHING_TO_SPLIT",
+            "No money in the wallet and no deposit_amount given — deposit a salary first.",
+        )
     if deposit_amount > wallet_balance:
         raise PaySplitError(
             422,

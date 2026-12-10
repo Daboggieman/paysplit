@@ -21,5 +21,12 @@ from app.config import DATABASE_URL
 
 
 def get_connection() -> psycopg.Connection:
-    """A fresh connection from the configured URL (env DATABASE_URL)."""
-    return psycopg.connect(DATABASE_URL)
+    """A fresh connection from the configured URL (env DATABASE_URL).
+
+    prepare_threshold=0 disables psycopg's automatic prepared statements:
+    pooled endpoints (Neon's -pooler host runs PgBouncer in transaction
+    mode) cannot carry them, and without this flag connections fail with
+    random 'prepared statement ... does not exist' errors under load.
+    Harmless on direct connections.
+    """
+    return psycopg.connect(DATABASE_URL, prepare_threshold=0)

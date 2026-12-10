@@ -41,7 +41,7 @@ def create_app() -> APIFlask:
         raise RuntimeError("JWT_SECRET_KEY is not set (see .env.example).")
 
     jwt.init_app(app)
-    register_error_handlers(app)
+    register_error_handlers(app, jwt)
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)

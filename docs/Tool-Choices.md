@@ -46,7 +46,7 @@ Standard, and perfect for the build order used here: the pure split engine was t
 
 ## Packaging & hosting: Docker + Render
 
-One Dockerfile (layer-cached installs) serves both the API and the cron job. Render gives managed Postgres + scheduled jobs + deploy-on-push in one place, with a blueprint file ([render.yaml](../render.yaml)) so the whole topology is in the repo. **Alternatives:** a VPS (more ops), Fly.io/Railway/Heroku (fine, less familiar).
+One Dockerfile (layer-cached installs) serves the API. Render's free tier hosts the web service (Docker, deploy-on-push); Postgres runs externally on **Neon** (free tier, pooled connection string — the app disables psycopg prepared statements for pooler compatibility). Daily splits run via `scripts/run_due_splits.py`, which is idempotent and can be scheduled by any external cron or run manually on the free tier. **Alternatives:** a VPS (more ops), Fly.io/Railway/Heroku (fine, less familiar).
 
 ## Money representation: integer kobo + basis points
 

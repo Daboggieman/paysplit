@@ -103,7 +103,7 @@ def run_migrations(dsn: str = DATABASE_URL, migrations_dir: Path = MIGRATIONS_DI
     """Apply every not-yet-recorded migration. Returns filenames applied NOW."""
     applied_now: list[str] = []
 
-    with psycopg.connect(dsn) as conn:
+    with psycopg.connect(dsn, prepare_threshold=0) as conn:
         # Chicken-and-egg: the table that records migrations cannot be
         # created by one of the files it records, so bootstrap it first.
         with conn.cursor() as cur:
