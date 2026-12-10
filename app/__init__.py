@@ -9,8 +9,13 @@ from flask_jwt_extended import JWTManager
 
 from app import config
 from app.auth.routes import auth_bp
+from app.destinations.routes import destinations_bp
 from app.errors import register_error_handlers
 from app.health import health_bp
+from app.history.routes import history_bp
+from app.rules.routes import rules_bp
+from app.simulate.routes import simulate_bp
+from app.wallet.routes import wallet_bp
 
 jwt = JWTManager()
 
@@ -40,5 +45,10 @@ def create_app() -> APIFlask:
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(destinations_bp)
+    app.register_blueprint(rules_bp)
+    app.register_blueprint(wallet_bp)
+    app.register_blueprint(simulate_bp)
+    app.register_blueprint(history_bp)
 
     return app

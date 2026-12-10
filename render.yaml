@@ -1,0 +1,40 @@
+# Render blueprint (build step 10).
+# Deploy: push this file, then on Render: New + -> Blueprint -> pick the repo.
+# The dashboard flow may differ over time — confirm settings there (Plan §5).
+services:
+  - type: web
+    name: paysplit-api
+    env: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: paysplit-db
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      # Simulation stays OFF in production: /simulate/* would create money.
+      - key: SIMULATION_ENABLED
+        value: "false"
+      - key: PAYMENTS_FAIL_RATE
+        value: "0"
+    # Migrations run before each new release starts serving.
+    preDeployCommand: python -m scripts.migrate
+
+  - type: cron
+    name: paysplit-daily-splits
+    env: docker
+    schedule: "0 3 * * *"
+    dockerCommand: python -m scripts.run_due_splits
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: paysplit-db
+          property: connectionString
+      - key: SIMULATION_ENABLED
+        value: "false"
+
+databases:
+  - name: paysplit-db
+    plan: free

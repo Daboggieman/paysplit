@@ -10,14 +10,14 @@ import uuid
 import pytest
 
 
+from conftest import wipe_all_tables
+
+
 @pytest.fixture(autouse=True)
 def cleanup_test_users():
     """Remove every user this test module created, after each test."""
     yield
-    from app.db import get_connection
-
-    with get_connection() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM users WHERE email LIKE %s", ("%@auth-test.example",))
+    wipe_all_tables()
 
 
 def unique_email() -> str:

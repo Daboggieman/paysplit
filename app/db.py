@@ -15,14 +15,9 @@ either way. Every ledger movement gets its own such block; a payment-provider
 call never happens inside one (Design Decisions E4).
 """
 
-import os
-
 import psycopg
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "postgresql://postgres:postgres@localhost:5432/paysplit",
-)
+from app.config import DATABASE_URL
 
 
 def get_connection() -> psycopg.Connection:

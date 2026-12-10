@@ -3,3 +3,4 @@ apiflask >= 2.0.0
 flask-jwt-extended >= 4.7.0
 pytest >= 9.2.0
 psycopg[binary] >= 3.3.9
+gunicorn >= 23.0.0

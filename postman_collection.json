@@ -1,0 +1,140 @@
+{
+  "info": {
+    "name": "PaySplit API",
+    "description": "The full PaySplit flow in order: auth -> destinations -> rules -> preview -> simulate deposit -> run split -> wallet/ledger/runs. Variables are chained automatically by the test scripts (token, destination ids). Point `base_url` at localhost or your deployed URL.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5000" },
+    { "key": "token", "value": "" },
+    { "key": "email", "value": "ada@example.com" },
+    { "key": "password", "value": "correct horse battery staple" },
+    { "key": "dest_pot", "value": "" },
+    { "key": "dest_mother", "value": "" }
+  ],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+  "item": [
+    {
+      "name": "0. Health",
+      "request": { "auth": { "type": "noauth" }, "method": "GET", "url": "{{base_url}}/health" }
+    },
+    {
+      "name": "1. Signup (creates user + wallet/salary_source/in_transit)",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('created', () => pm.response.to.have.status(201));",
+        "const b = pm.response.json();",
+        "pm.test('three system accounts', () => pm.expect(b.accounts.map(a => a.kind)).to.have.members(['wallet','salary_source','in_transit']));"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/auth/signup",
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"pay_day\": 25\n}" }
+      }
+    },
+    {
+      "name": "2. Login (captures the JWT)",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('logged in', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('token', pm.response.json().access_token);"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/auth/login",
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}" }
+      }
+    },
+    {
+      "name": "3. Me",
+      "request": { "method": "GET", "url": "{{base_url}}/api/v1/auth/me" }
+    },
+    {
+      "name": "4. Create pot destination (captures id)",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.collectionVariables.set('dest_pot', pm.response.json().id);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/destinations",
+        "body": { "mode": "raw", "raw": "{\n  \"label\": \"Emergency pot\",\n  \"kind\": \"pot\"\n}" }
+      }
+    },
+    {
+      "name": "5. Create external destination (captures id)",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.collectionVariables.set('dest_mother', pm.response.json().id);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/destinations",
+        "body": { "mode": "raw", "raw": "{\n  \"label\": \"Mother\",\n  \"kind\": \"external\",\n  \"bank_name\": \"Sim Bank\",\n  \"account_number\": \"1234567890\",\n  \"account_name\": \"MOTHER OLUE\"\n}" }
+      }
+    },
+    {
+      "name": "6. List destinations (masked numbers)",
+      "request": { "method": "GET", "url": "{{base_url}}/api/v1/destinations" }
+    },
+    {
+      "name": "7. Rule: 10% -> Emergency pot (priority 1)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/rules",
+        "body": { "mode": "raw", "raw": "{\n  \"type\": \"percent\",\n  \"value\": 1000,\n  \"priority\": 1,\n  \"destination_id\": {{dest_pot}}\n}" }
+      }
+    },
+    {
+      "name": "8. Rule: 100,000 -> Mother (priority 2)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/rules",
+        "body": { "mode": "raw", "raw": "{\n  \"type\": \"fixed\",\n  \"value\": 10000000,\n  \"priority\": 2,\n  \"destination_id\": {{dest_mother}}\n}" }
+      }
+    },
+    {
+      "name": "9. Preview a 600,000 salary (nothing moves)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/rules/preview",
+        "body": { "mode": "raw", "raw": "{\n  \"salary\": 60000000\n}" }
+      }
+    },
+    {
+      "name": "10. SIMULATE deposit 600,000 (dev only)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/simulate/deposit",
+        "body": { "mode": "raw", "raw": "{\n  \"amount\": 60000000\n}" }
+      }
+    },
+    {
+      "name": "11. Run the split (idempotent: rerun -> already_split)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/simulate/run-split",
+        "body": { "mode": "raw", "raw": "{}" }
+      }
+    },
+    {
+      "name": "12. Wallet (derived balances)",
+      "request": { "method": "GET", "url": "{{base_url}}/api/v1/wallet" }
+    },
+    {
+      "name": "13. Ledger history (double-entry movements)",
+      "request": { "method": "GET", "url": "{{base_url}}/api/v1/ledger?page=1&page_size=20" }
+    },
+    {
+      "name": "14. Split runs (per-rule outcomes)",
+      "request": { "method": "GET", "url": "{{base_url}}/api/v1/runs" }
+    }
+  ]
+}
