@@ -76,15 +76,9 @@ Base path `/api/v1`. Everything except signup/login/health requires `Authorizati
 | `POST /api/v1/simulate/run-split` | **Dev only** (gated): manually trigger a split |
 | `GET /health` | Liveness |
 
-### Try the full flow in 60 seconds
+### Try the full flow
 
-```bash
-TOKEN=$(curl -s -X POST localhost:5000/api/v1/auth/signup -H 'Content-Type: application/json' \
-  -d '{"email":"me@example.com","password":"correct horse battery staple","pay_day":25}' \
-  | python3 -c "import sys,json; print(0)")   # see docs/API-Examples.md for the full copy-paste flow
-```
-
-→ [docs/API-Examples.md](docs/API-Examples.md) walks signup → login → destinations → rules → preview → deposit → run-split → wallet → ledger with exact curl commands, and [docs/Demo-Script.md](docs/Demo-Script.md) is the 3–5 minute end-to-end demo script.
+Fastest: import [postman_collection.json](postman_collection.json) into Postman, set `base_url`, and run the requests top to bottom — the token and destination ids chain automatically. Prefer curl? [docs/API-Examples.md](docs/API-Examples.md) walks signup → login → destinations → rules → preview → deposit → run-split → wallet → ledger with exact commands, and [docs/Demo-Script.md](docs/Demo-Script.md) is the 3–5 minute end-to-end demo script.
 
 ## Daily automation (cron)
 
