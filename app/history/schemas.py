@@ -18,7 +18,7 @@ class LedgerTransactionOut(Schema):
     entries = List(Nested(LedgerEntryOut))
 
 
-class AllocationOut(Schema):
+class RunAllocationOut(Schema):
     destination_label = String()
     amount = Integer()
     status = String()
@@ -33,4 +33,4 @@ class RunOut(Schema):
     status = String()
     created_at = String()
     finished_at = String()
-    allocations = List(Nested(AllocationOut))
+    allocations = List(Nested(RunAllocationOut))
