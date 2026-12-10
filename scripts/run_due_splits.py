@@ -23,8 +23,7 @@ implementation; nothing is copied here.
 """
 
 from app.db import get_connection
-from app.ledger.service import account_id_by_kind
-from app.runs.service import current_cycle_key, run_split
+from app.runs.service import current_cycle_key, cycle_deposit_amount, run_split
 
 
 def find_due_users(cycle_key: str) -> list[int]:
@@ -42,16 +41,6 @@ def find_due_users(cycle_key: str) -> list[int]:
         return [row[0] for row in cur.fetchall()]
 
 
-def _wallet_balance(user_id: int) -> int:
-    with get_connection() as conn, conn.cursor() as cur:
-        cur.execute(
-            "SELECT COALESCE(SUM(amount), 0)::BIGINT FROM ledger_entries "
-            "WHERE account_id = %s",
-            (account_id_by_kind(user_id, "wallet"),),
-        )
-        return cur.fetchone()[0]
-
-
 def main() -> int:
     cycle_key = current_cycle_key()
     due_users = find_due_users(cycle_key)
@@ -63,11 +52,13 @@ def main() -> int:
     print(f"{cycle_key}: {len(due_users)} user(s) due")
     exit_code = 0
     for user_id in due_users:
-        # The simulated salary = whatever sits in the wallet (arrived via
-        # the deposit endpoint). Nothing in the wallet -> everything skipped.
-        deposit_amount = _wallet_balance(user_id)
+        # The salary for this cycle: the cycle's deposit transaction, or the
+        # wallet when no deposit exists. NEVER the whole wallet balance —
+        # that would re-offer prior leftovers to the rules and compound
+        # percent rules month over month.
+        deposit_amount = cycle_deposit_amount(user_id, cycle_key)
         if deposit_amount <= 0:
-            print(f"  user {user_id}: wallet empty, nothing to split")
+            print(f"  user {user_id}: nothing to split")
             continue
 
         result = run_split(user_id, cycle_key, deposit_amount)

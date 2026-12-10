@@ -21,6 +21,40 @@ def current_cycle_key() -> str:
     return date.today().strftime("%Y-%m")
 
 
+def cycle_deposit_amount(user_id: int, cycle_key: str) -> int:
+    """The salary that arrived in this cycle — read from the cycle's DEPOSIT
+    ledger transaction (idempotency key 'deposit:<user>:<cycle>'), NOT from
+    the wallet balance.
+
+    Why it matters: the wallet still holds prior leftovers. Splitting the
+    wallet would re-offer old money to the rules and make percent rules
+    compound month over month (review finding, 2026-12-09). The spec fixes
+    the percent base to the full salary (C3) — that salary is what was
+    deposited in THIS cycle. When no deposit exists, fall back to the
+    wallet (cron runs still split something rather than nothing).
+    """
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT e.amount FROM ledger_entries e "
+            "JOIN ledger_transactions t ON t.id = e.transaction_id "
+            "WHERE t.idempotency_key = %s AND e.amount > 0",
+            (f"deposit:{user_id}:{cycle_key}",),
+        )
+        row = cur.fetchone()
+
+    if row is not None:
+        return row[0]
+
+    with get_connection() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT COALESCE(SUM(amount), 0)::BIGINT FROM ledger_entries "
+            "WHERE account_id = (SELECT id FROM accounts "
+            "WHERE user_id = %s AND kind = 'wallet')",
+            (user_id,),
+        )
+        return cur.fetchone()[0]
+
+
 def run_split(user_id: int, cycle_key: str, deposit_amount: int) -> dict:
     """Split one salary for one cycle. Idempotent: a second call for the
     same (user, cycle) is refused by the database's unique key and returns

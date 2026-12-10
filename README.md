@@ -1,20 +1,19 @@
 # PaySplit
 
-PaySplit is a fintech **backend** (API + engine) that automatically routes a user's incoming salary into multiple destinations — savings pots and transfers to other people — based on rules the user defines, executed every pay cycle, with a complete, append-only record of every movement.
+PaySplit is a fintech backend API + engine that automatically routes a user's incoming salary into multiple destinations — transfers to other people — based on rules set by the user, executed per a user defined pay cycle, with a complete, append only record of every movement
 
 **Example:** a user earns 600,000/month and sets rules — 10% to an emergency pot, 100,000 to mother, 50,000 to brother, 200,000 to savings. Each pay cycle PaySplit splits the salary and moves each amount to the right place. The rules total 410,000, so 190,000 is left over and stays in the user's wallet.
 
-This repository is the **backend only**: a secure, documented, deployed API consumed by separate web and mobile clients. There is no UI here.
-
+This repository is the **paysplit backend only**
 ---
 
-## Overview of the approach
+## approach taken
 
-| Concern | How it works |
+| concern | how it works |
 |---|---|
-| **Split engine** | A **pure function** (`app/engine/split.py`): salary + rules in, allocations + leftover out. No database, no network — the most-tested part of the repo. |
-| **Money record** | A **double-entry, append-only ledger** (`app/ledger/service.py`): every movement writes signed entries that sum to zero; balances are *derived* (SUM of entries), never stored, so they can't drift from history. Corrections are new rows — never edits, never deletes. |
-| **Safety** | Money stored as whole **kobo** (`BIGINT`, never floats); percentages as **basis points** (10% = 1000); every ledger movement commits in **its own transaction**; the payment call happens **outside** any transaction; the payment provider is never called with money "in the air" — reserve → call → settle or refund. |
+| **split engine** | A function only (`app/engine/split.py`): (salary + rules in --> allocations + leftover out) system. this carries the brains of the project - solving the initial problem paysplit was made for |
+| **money movement recording** | used a double-entry, append-only transaction ledger** (`app/ledger/service.py`): every movement writes signed entries that sum to zero (summed to zero because {into + out-to + leftover should always == 0, else there is missing funds and therefore a failing system}); balances are SUM of entries, never stored, so they can't drift from history. Corrections are new rows — never edits, never deletes. |
+| **Safety** | Money stored as whole **kobo** (`BIGINT`, never floats); percentages as **basis points** (10% = 1000); every ledger movement commits in **its own transaction**; the payment call happens **outside** any transaction; the payment provider is never called with money "not in a specific place" to avoid loss of funds during movement — reserve → call → settle or refund. |
 | **Idempotency** | One run per user per pay cycle, enforced by the database (`UNIQUE (user_id, cycle_key)`), plus a unique idempotency key on every ledger transaction. Crons can double-fire; clients can retry; no salary is ever split twice, no deposit minted twice. |
 | **Failure handling** | External transfers: **reserve** (wallet → in_transit), **call** the simulated provider, then **settle** on success or **refund** to the wallet immediately on failure (no retries in v1). Internal pots move in one step and can't fail. |
 | **Auth** | Hashed passwords (werkzeug) + JWT (`flask-jwt-extended`). Every query re-checks ownership (`WHERE id = %s AND user_id = %s`); someone else's resource answers 404. |
