@@ -1,15 +1,12 @@
 # PaySplit — API Examples (curl)
 
-A complete copy-paste flow. All requests go to `BASE=http://localhost:5000` (or your deployed URL). Everything except signup/login/health needs `Authorization: Bearer <token>`.
-
-> Tip: the interactive version is always live at `/docs` (Swagger UI), machine-readable at `/openapi.json`. Errors always use the same shape: `{"error": {"code", "message", "details"?}}`.
-
+A complete copy-paste flow. All requests go to the  deployed URL. Everything except signup/login/health needs `Authorization: Bearer <token>`.
 ---
 
 ## 0. Health (no auth)
 
 ```bash
-curl http://localhost:5000/health
+curl https://paysplit-api-gynl.onrender.com/health
 # {"status":"ok"}
 ```
 
