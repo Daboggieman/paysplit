@@ -1,39 +1,8 @@
 # PaySplit: Database Reference
 
-Everything about the database in one place: every table column by column, how they connect, a full worked example with real rows, ready-to-run SQL, handy queries, and a Postgres cheat sheet for someone coming from MySQL.
-
-Tables marked **(KYC, proposed)** only exist if KYC is included in v1.
-
-**Contents**
-1. Conventions
-2. Table overview
-3. Relationships
-4. Tables in detail
-5. Worked example (the 600,000 salary, row by row)
-6. Rules enforced in code, not in the database
-7. Useful queries
-8. Postgres help for MySQL users
-9. Glossary
-10. Appendix: full `CREATE TABLE` script
-
 ---
 
-## 1. Conventions
-
-| Topic | Convention |
-|---|---|
-| Money | Whole **kobo** stored as `BIGINT`. 600,000 naira is `60000000`. Never floats |
-| Percentages | **Basis points**: 10% = `1000`, 12.5% = `1250`, 100% = `10000` |
-| Primary keys | `BIGINT GENERATED ALWAYS AS IDENTITY` (Postgres's modern version of AUTO_INCREMENT) |
-| Timestamps | `TIMESTAMPTZ` (timestamp with time zone), default `now()` |
-| Text fields with fixed choices | `TEXT` plus a `CHECK` constraint (simple to change later) |
-| Soft delete | An `active` flag. History must keep pointing at old rules and destinations |
-| Ledger | Append-only: never `UPDATE` or `DELETE` ledger rows |
-| Names | `snake_case`, plural table names |
-
----
-
-## 2. Table overview
+## 1. Table overview
 
 | # | Table | Purpose | Written by |
 |---|---|---|---|
@@ -50,7 +19,7 @@ Tables marked **(KYC, proposed)** only exist if KYC is included in v1.
 
 ---
 
-## 3. Relationships
+## 2. Relationships
 
 ```mermaid
 erDiagram
@@ -69,25 +38,11 @@ erDiagram
     LEDGER_TRANSACTIONS ||--|{ LEDGER_ENTRIES : contains
     ACCOUNTS ||--o{ LEDGER_ENTRIES : "money in / out"
 ```
-
-Plain-text version:
-
-```
-users ─┬─< accounts ─┬─< ledger_entries >─ ledger_transactions >─ users
-       │             └─ 1:1 ─ destinations
-       ├─< destinations ─< split_rules
-       ├─< split_runs ─< split_run_allocations >─ split_rules
-       └─< kyc_verifications (proposed)
-
-split_runs ─< ledger_transactions
-split_run_allocations ─< ledger_transactions
-```
-
 ---
 
-## 4. Tables in detail
+## 3. Tables(with details)
 
-### 4.1 `users`
+### 3.1 users
 
 Who can log in, and when their salary cycle runs.
 
@@ -105,7 +60,7 @@ Who can log in, and when their salary cycle runs.
 
 Created together with the user's three system accounts (see 4.2) in one database transaction.
 
-### 4.2 `accounts`
+### 3.2 `accounts`
 
 A ledger account is any place money can be. Every ledger entry points at one.
 
@@ -127,7 +82,7 @@ Unique index: `(user_id, kind)` where kind is `wallet`, `salary_source` or `in_t
 | salary_source | "The outside world" that deposits come from | negative (mirror of all deposits) |
 | in_transit | Money reserved for an external transfer that hasn't settled | 0 when nothing is in flight |
 
-### 4.3 `destinations`
+### 3.3 `destinations`
 
 The user's saved recipients. Each destination is backed by exactly one account.
 
@@ -146,7 +101,7 @@ The user's saved recipients. Each destination is backed by exactly one account.
 
 Check constraint: an `external` destination must have all three bank fields; a `pot` must have none.
 
-### 4.4 `split_rules`
+### 3.4 `split_rules`
 
 | Column | Type | Null? | Default | Constraints | Notes |
 |---|---|---|---|---|---|
@@ -161,7 +116,7 @@ Check constraint: an `external` destination must have all three bank fields; a `
 
 Unique index: `(user_id, priority)` where `active`. Two active rules can't share a priority, which keeps the engine's order unambiguous.
 
-### 4.5 `split_runs`
+### 3.5 `split_runs`
 
 One row per user per pay cycle. Its unique key is the main protection against splitting the same salary twice.
 
@@ -178,7 +133,7 @@ One row per user per pay cycle. Its unique key is the main protection against sp
 
 Constraint: **UNIQUE (user_id, cycle_key)**.
 
-### 4.6 `split_run_allocations`
+### 3.6 `split_run_allocations`
 
 What the engine decided for each rule in a run, and how it ended. This is what makes "which rules were skipped or failed this month?" answerable.
 
@@ -195,7 +150,7 @@ What the engine decided for each rule in a run, and how it ended. This is what m
 
 Constraint: UNIQUE (run_id, rule_id).
 
-### 4.7 `ledger_transactions`
+### 3.7 `ledger_transactions`
 
 One row per money movement. The header; the amounts live in `ledger_entries`.
 
@@ -210,7 +165,7 @@ One row per money movement. The header; the amounts live in `ledger_entries`.
 | description | TEXT | yes | | | Human-readable note |
 | created_at | TIMESTAMPTZ | no | now() | | |
 
-### 4.8 `ledger_entries`
+### 3.8 `ledger_entries`
 
 | Column | Type | Null? | Default | Constraints | Notes |
 |---|---|---|---|---|---|
@@ -224,7 +179,7 @@ Indexes: `(account_id)` for balances, `(transaction_id)` for loading one transac
 
 **The golden rule:** the entries of one transaction add up to exactly zero. A balance is `SUM(amount)` over an account's entries.
 
-### 4.9 `kyc_verifications` (KYC, proposed)
+### 3.9 `kyc_verifications` (KYC, proposed)
 
 | Column | Type | Null? | Default | Constraints | Notes |
 |---|---|---|---|---|---|
@@ -241,7 +196,7 @@ Indexes: `(account_id)` for balances, `(transaction_id)` for loading one transac
 
 The unique key on `(id_type, id_hash)` means one BVN or NIN can verify only one account.
 
-### 4.10 `schema_migrations`
+### 3.10 `schema_migrations`
 
 | Column | Type | Null? | Default | Constraints | Notes |
 |---|---|---|---|---|---|
@@ -250,7 +205,7 @@ The unique key on `(id_type, id_hash)` means one BVN or NIN can verify only one 
 
 ---
 
-## 5. Worked example: 600,000 salary, row by row
+## 4. Worked example: 600,000 salary, row by row
 
 User Ada signs up with pay day 25. Rules (priority order): 10% to "Emergency pot", 100,000 to Mother, 50,000 to Brother, 200,000 to "Savings pot". Mother and Brother are external; both transfers succeed. All amounts below are **kobo** (naira in brackets).
 
@@ -357,7 +312,7 @@ User Ada signs up with pay day 25. Rules (priority order): 10% to "Emergency pot
 
 ---
 
-## 6. Rules enforced in code, not in the database
+## 5. Rules enforced in code, not in the database
 
 The database can't easily check these, so the services do, and the tests prove them:
 
@@ -372,7 +327,7 @@ An optional extra later: a deferred constraint trigger in Postgres that enforces
 
 ---
 
-## 7. Useful queries
+## 6. Useful queries
 
 **Balance of one account**
 
@@ -456,7 +411,7 @@ ORDER BY priority;
 
 ---
 
-## 8. Postgres help for MySQL users
+## 7. Postgres help for MySQL users (added for myself)
 
 | Topic | MySQL | Postgres |
 |---|---|---|
@@ -513,152 +468,7 @@ except errors.UniqueViolation:
 Run `psql` inside the Docker Postgres container with `docker compose exec db psql -U <user> -d paysplit` (adjust service and user names to match your compose file).
 
 ---
-
-## 9. Glossary
-
-| Term | Meaning |
-|---|---|
-| **kobo** | 1/100 of a naira. All money is stored as whole kobo |
-| **basis point (bps)** | 1/100 of a percent. 10% = 1000 bps |
-| **ledger** | The permanent record of every money movement |
-| **double-entry** | Every movement writes two sides (out and in) that cancel to zero |
-| **append-only** | Rows are only ever added, never edited or deleted |
-| **idempotency key** | A unique label for an operation so doing it twice has no extra effect |
-| **cycle_key** | The pay period a run belongs to (e.g. `2026-12`) |
-| **allocation** | The engine's decision for one rule in one run |
-| **reserve / settle / refund** | The three steps of an external transfer (hold, complete, or give back) |
-| **soft delete** | Marking a row inactive instead of removing it |
-| **FK / PK** | Foreign key / primary key |
-
----
-
-## 10. Appendix: full `CREATE TABLE` script
-
-A reference version of the schema. In the repo it would be split across numbered migration files (`001_...`, `002_...`, `003_...`). Read it, understand it, and type or adapt it yourself as you reach build step 3.
-
 ```sql
--- 001: users and accounts ------------------------------------------------
-
-CREATE TABLE users (
-    id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    email          TEXT NOT NULL UNIQUE CHECK (email = lower(email)),
-    password_hash  TEXT NOT NULL,
-    pay_day        SMALLINT NOT NULL CHECK (pay_day BETWEEN 1 AND 28),
-    -- KYC (proposed)
-    first_name     TEXT,
-    last_name      TEXT,
-    date_of_birth  DATE,
-    kyc_status     TEXT NOT NULL DEFAULT 'unverified'
-                   CHECK (kyc_status IN ('unverified','pending','verified','rejected')),
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE accounts (
-    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id     BIGINT NOT NULL REFERENCES users(id),
-    kind        TEXT NOT NULL
-                CHECK (kind IN ('wallet','pot','external','salary_source','in_transit')),
-    label       TEXT NOT NULL,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE UNIQUE INDEX accounts_one_system_account_per_user
-    ON accounts (user_id, kind)
-    WHERE kind IN ('wallet','salary_source','in_transit');
-
--- 002: destinations and rules --------------------------------------------
-
-CREATE TABLE destinations (
-    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id         BIGINT NOT NULL REFERENCES users(id),
-    label           TEXT NOT NULL,
-    kind            TEXT NOT NULL CHECK (kind IN ('pot','external')),
-    account_id      BIGINT NOT NULL UNIQUE REFERENCES accounts(id),
-    bank_name       TEXT,
-    account_number  TEXT,
-    account_name    TEXT,
-    active          BOOLEAN NOT NULL DEFAULT true,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT destinations_bank_fields CHECK (
-        (kind = 'external'
-            AND bank_name IS NOT NULL
-            AND account_number IS NOT NULL
-            AND account_name IS NOT NULL)
-        OR
-        (kind = 'pot'
-            AND bank_name IS NULL
-            AND account_number IS NULL
-            AND account_name IS NULL)
-    )
-);
-
-CREATE TABLE split_rules (
-    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id         BIGINT NOT NULL REFERENCES users(id),
-    destination_id  BIGINT NOT NULL REFERENCES destinations(id),
-    type            TEXT NOT NULL CHECK (type IN ('percent','fixed')),
-    value           BIGINT NOT NULL CHECK (value > 0),
-    priority        INTEGER NOT NULL CHECK (priority >= 1),
-    active          BOOLEAN NOT NULL DEFAULT true,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT split_rules_percent_range CHECK (type <> 'percent' OR value <= 10000)
-);
-
-CREATE UNIQUE INDEX split_rules_unique_active_priority
-    ON split_rules (user_id, priority)
-    WHERE active;
-
--- 003: runs and ledger ---------------------------------------------------
-
-CREATE TABLE split_runs (
-    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id          BIGINT NOT NULL REFERENCES users(id),
-    cycle_key        TEXT NOT NULL,
-    deposit_amount   BIGINT NOT NULL CHECK (deposit_amount > 0),
-    leftover_amount  BIGINT NOT NULL DEFAULT 0 CHECK (leftover_amount >= 0),
-    status           TEXT NOT NULL DEFAULT 'running'
-                     CHECK (status IN ('running','completed','completed_with_failures')),
-    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
-    finished_at      TIMESTAMPTZ,
-    UNIQUE (user_id, cycle_key)
-);
-
-CREATE TABLE split_run_allocations (
-    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    run_id          BIGINT NOT NULL REFERENCES split_runs(id),
-    rule_id         BIGINT NOT NULL REFERENCES split_rules(id),
-    destination_id  BIGINT NOT NULL REFERENCES destinations(id),
-    amount          BIGINT NOT NULL CHECK (amount >= 0),
-    status          TEXT NOT NULL CHECK (status IN ('skipped','completed','failed')),
-    reason          TEXT,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (run_id, rule_id)
-);
-
-CREATE TABLE ledger_transactions (
-    id               BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    user_id          BIGINT NOT NULL REFERENCES users(id),
-    run_id           BIGINT REFERENCES split_runs(id),
-    allocation_id    BIGINT REFERENCES split_run_allocations(id),
-    kind             TEXT NOT NULL
-                     CHECK (kind IN ('deposit','pot_transfer','reserve','settle','refund')),
-    idempotency_key  TEXT NOT NULL UNIQUE,
-    description      TEXT,
-    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE TABLE ledger_entries (
-    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    transaction_id  BIGINT NOT NULL REFERENCES ledger_transactions(id),
-    account_id      BIGINT NOT NULL REFERENCES accounts(id),
-    amount          BIGINT NOT NULL CHECK (amount <> 0),
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-CREATE INDEX ledger_entries_account_idx     ON ledger_entries (account_id);
-CREATE INDEX ledger_entries_transaction_idx ON ledger_entries (transaction_id);
-CREATE INDEX ledger_transactions_user_idx   ON ledger_transactions (user_id, created_at DESC);
-
 -- KYC (proposed) ---------------------------------------------------------
 
 CREATE TABLE kyc_verifications (

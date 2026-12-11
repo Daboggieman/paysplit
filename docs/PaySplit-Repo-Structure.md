@@ -113,22 +113,7 @@ paysplit/
 
 ---
 
-## 3. Rules that keep it clean
-
-1. **Dependency direction is one-way:** routes -> services -> (engine, ledger, payments, db). Never the other way.
-2. **The engine imports nothing from `app`.** If you ever need Flask or the database inside `split.py`, something is in the wrong place.
-3. **Routes stay thin.** No SQL and no business logic in `routes.py`.
-4. **All SQL lives in services or `db.py`**, never in routes.
-5. **All money moves go through `ledger/service.py`.** Nothing else inserts into `ledger_entries`.
-6. **Migrations are append-only.** Fix a mistake with a new numbered file.
-7. **Nothing secret in the repo.** Only `.env.example` is committed.
-8. **Cron script reuses app code** (`runs/service.py`); it must not have its own copy of the logic.
-9. **Every by-id query filters by the owner too** (`WHERE id = %s AND user_id = %s`); another user's resource answers 404, not 403.
-10. **Never log passwords, JWTs, secrets or full account numbers**; account numbers are masked to their last four digits in API responses.
-
----
-
-## 4. Build-step to folder map
+## 3. Build-step to folder map
 
 | Build step | Folders and files you create |
 |---|---|
@@ -146,7 +131,7 @@ paysplit/
 
 ---
 
-## 5. Naming and style conventions
+## 4. Naming and style conventions
 
 - Python files and folders: `snake_case`.
 - One feature per folder under `app/`; add the three files (`routes`, `schemas`, `service`) only as needed.
@@ -156,15 +141,3 @@ paysplit/
 - Tests are named after what they prove (`test_rounds_down_and_keeps_remainder`).
 
 ---
-
-## 6. Environment variables (`.env.example`)
-
-```
-DATABASE_URL=postgresql://user:password@localhost:5432/paysplit
-JWT_SECRET=change-me
-FLASK_ENV=development
-PAYMENTS_FAIL_RATE=0
-SIMULATION_ENABLED=true
-```
-
-`PAYMENTS_FAIL_RATE` lets you make the simulated provider fail (0 to 1) so the refund path can be tested. `SIMULATION_ENABLED` gates the `/simulate/*` endpoints — true in development, must be false (or unset) in production, since they create money out of nothing.

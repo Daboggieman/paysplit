@@ -1,5 +1,5 @@
 """The simulated payment provider — the ONLY place a real provider would
-ever plug in (Design Decisions B1 / Spec §6).
+ever plug in.
 
 One function, one job: pretend to move money to an external destination.
 It "touches the outside" (randomness) — that is the ONE impurity allowed
